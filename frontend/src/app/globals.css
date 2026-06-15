@@ -1,0 +1,119 @@
+@import "tailwindcss";
+
+:root {
+  --background: #0F1C35;
+  --foreground: #FFFFFF;
+  --bg-primary: #0F1C35;
+  --bg-surface: #1B2A4A;
+  --color-accent: #00B8A9;
+  --color-p1: #E53935;
+  --color-p2: #FB8C00;
+  --color-success: #43A047;
+  --text-primary: #FFFFFF;
+  --text-secondary: #A8B8D8;
+  --divider: rgba(255, 255, 255, 0.08);
+}
+
+body {
+  background-color: var(--bg-primary);
+  color: var(--text-primary);
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  margin: 0;
+  padding: 0;
+  min-height: 100vh;
+}
+
+/* Custom styles for luxury proptech theme */
+.card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--divider);
+  border-radius: 12px;
+  padding: 16px;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+}
+
+.btn-primary {
+  background-color: var(--color-accent);
+  color: #0F1C35;
+  font-weight: 600;
+  padding: 10px 20px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: opacity 0.2s ease;
+}
+
+.btn-primary:hover {
+  opacity: 0.9;
+}
+
+/* Pulsing P1 Alert */
+@keyframes pulseRed {
+  0% {
+    box-shadow: 0 0 0 0 rgba(229, 57, 53, 0.7);
+  }
+  70% {
+    box-shadow: 0 0 0 10px rgba(229, 57, 53, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(229, 57, 53, 0);
+  }
+}
+
+.p1-pulse {
+  background-color: var(--color-p1);
+  color: white;
+  animation: pulseRed 2s infinite;
+}
+
+/* Print Stylesheet standard */
+@media print {
+  body {
+    background: white !important;
+    color: black !important;
+    font-size: 11pt !important;
+    font-family: 'Times New Roman', serif !important;
+  }
+  
+  header, footer, nav, aside, button, .no-print, .btn-primary, .bottom-nav {
+    display: none !important;
+  }
+
+  main {
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  .card {
+    border: none !important;
+    box-shadow: none !important;
+    background: transparent !important;
+    color: black !important;
+    padding: 0 !important;
+    margin-bottom: 20px !important;
+  }
+
+  h1, h2, h3 {
+    color: black !important;
+    page-break-after: avoid;
+  }
+
+  table {
+    width: 100% !important;
+    border-collapse: collapse !important;
+  }
+
+  th, td {
+    border: 1px solid #ddd !important;
+    padding: 8px !important;
+    text-align: left !important;
+  }
+
+  tr:nth-child(even) {
+    background-color: #f2f2f2 !important;
+  }
+}

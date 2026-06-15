@@ -1,0 +1,343 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum Role {
+  SUPER_ADMIN
+  PRESIDENT
+  SECRETARY
+  JOINT_SECRETARY
+  BLOCK_REP
+  MAINTENANCE
+  SECURITY_STAFF
+  HOUSEKEEPING_STAFF
+  RESIDENT
+}
+
+enum UserStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum IncidentCategory {
+  PLUMBING
+  ELECTRICAL
+  CIVIL_STRUCTURAL
+  COMMON_AREA
+  LIFT_ELEVATOR
+  PEST_CONTROL
+  SECURITY
+  OTHER
+}
+
+enum IncidentPriority {
+  P1
+  P2
+  P3
+  P4
+}
+
+enum IncidentStatus {
+  NEW
+  PENDING_APPROVAL
+  APPROVED
+  ASSIGNED
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  OVERDUE
+  FAILED
+}
+
+enum PaymentType {
+  REGULAR
+  UTILITY
+  WORK_ORDER
+  CLUBHOUSE
+}
+
+enum ListingType {
+  SALE
+  RENT
+}
+
+enum ListingStatus {
+  PENDING
+  ACTIVE
+  ACCEPTED
+  REJECTED
+  EXPIRED
+}
+
+enum BidStatus {
+  PLACED
+  ACCEPTED
+  REJECTED
+  COUNTERED
+}
+
+model User {
+  id                    String              @id @default(uuid())
+  mobile                String              @unique
+  email                 String?             @unique
+  name                  String
+  role                  Role                @default(RESIDENT)
+  status                UserStatus          @default(PENDING)
+  residentType          String?             // OWNER or TENANT
+  bioUnlockEnabled      Boolean             @default(false)
+  telegramChatId        String?             @unique
+  approvedById          String?
+  approvedBy            User?               @relation("UserApprovals", fields: [approvedById], references: [id])
+  approvedResidents     User[]              @relation("UserApprovals")
+  approvedAt            DateTime?
+  rejectionReason       String?
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
+
+  // Flat relationships
+  ownedFlats            Flat[]              @relation("FlatOwner")
+  tenantedFlats         Flat[]              @relation("FlatTenant")
+
+  // Application relations
+  reportedIncidents     Incident[]          @relation("IncidentReporter")
+  assignedIncidents     Incident[]          @relation("IncidentAssignee")
+  incidentApprovals     IncidentApproval[]
+  incidentNotes         IncidentNote[]
+  payments              Payment[]
+  clubhouseBookings     ClubhouseBooking[]
+  sentBroadcasts        Broadcast[]         @relation("BroadcastSender")
+  receivedDeliveries    BroadcastDelivery[]
+  marketplaceListings   MarketplaceListing[] @relation("ListingSeller")
+  bids                  Bid[]               @relation("Bidder")
+  parkingOwned          ParkingRental[]     @relation("ParkingOwner")
+  parkingRented         ParkingRental[]     @relation("ParkingRenter")
+  adBoardPosts          AdBoard[]
+}
+
+model Flat {
+  id                String             @id @default(uuid())
+  block             String             // e.g. "Block A"
+  flatNumber        String             // e.g. "101"
+  flatType          String             // e.g. "3BHK"
+  ownerId           String?
+  owner             User?              @relation("FlatOwner", fields: [ownerId], references: [id])
+  tenantId          String?
+  tenant            User?              @relation("FlatTenant", fields: [tenantId], references: [id])
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+
+  payments          Payment[]
+  incidents         Incident[]
+  parkingRentals    ParkingRental[]
+
+  @@unique([block, flatNumber])
+}
+
+model Incident {
+  id              String             @id @default(uuid())
+  title           String
+  description     String
+  category        IncidentCategory
+  priority        IncidentPriority
+  status          IncidentStatus     @default(NEW)
+  reporterId      String
+  reporter        User               @relation("IncidentReporter", fields: [reporterId], references: [id])
+  flatId          String?
+  flat            Flat?              @relation(fields: [flatId], references: [id])
+  assigneeId      String?
+  assignee        User?              @relation("IncidentAssignee", fields: [assigneeId], references: [id])
+  rating          Int?               // 1-5 stars
+  comment         String?            // feedback comment
+  resolutionTime  Int?               // time in minutes
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+  beforeImage     String?
+  afterImage      String?
+
+  approvals       IncidentApproval[]
+  notes           IncidentNote[]
+}
+
+model IncidentApproval {
+  id          String         @id @default(uuid())
+  incidentId  String
+  incident    Incident       @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  approverId  String
+  approver    User           @relation(fields: [approverId], references: [id])
+  role        Role
+  status      String         // APPROVED or REJECTED
+  remarks     String?
+  timestamp   DateTime       @default(now())
+
+  @@unique([incidentId, approverId])
+}
+
+model IncidentNote {
+  id          String   @id @default(uuid())
+  incidentId  String
+  incident    Incident @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User     @relation(fields: [userId], references: [id])
+  content     String
+  imageUrl    String?
+  createdAt   DateTime @default(now())
+}
+
+model Payment {
+  id                  String             @id @default(uuid())
+  flatId              String
+  flat                Flat               @relation(fields: [flatId], references: [id])
+  userId              String
+  user                User               @relation(fields: [userId], references: [id])
+  amount              Float
+  convenienceFee      Float              // 2% passed to resident
+  totalPaid           Float
+  dueDate             DateTime
+  status              PaymentStatus      @default(PENDING)
+  type                PaymentType
+  razorpayOrderId     String?            @unique
+  razorpayPaymentId   String?            @unique
+  paymentMode         String?            // UPI, CARD, NETBANKING, CASH, NEFT
+  invoiceNumber       String?            @unique
+  description         String?
+  paidAt              DateTime?
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+
+  clubhouseBookingId  String?            @unique
+  clubhouseBooking    ClubhouseBooking?  @relation(fields: [clubhouseBookingId], references: [id], onDelete: SetNull)
+}
+
+model ClubhouseBooking {
+  id                  String           @id @default(uuid())
+  spaceName           String           // Party Hall, Conference Room, etc.
+  startTime           DateTime
+  endTime             DateTime
+  amount              Float
+  bookedById          String
+  bookedBy            User             @relation(fields: [bookedById], references: [id])
+  status              String           // PENDING, APPROVED, REJECTED, CANCELLED
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
+
+  payment             Payment?
+}
+
+model Broadcast {
+  id            String              @id @default(uuid())
+  title         String
+  message       String
+  senderId      String
+  sender        User                @relation("BroadcastSender", fields: [senderId], references: [id])
+  audienceType  String              // ALL, BLOCK, FLAT, ROLE
+  targetBlock   String?             // if target is a block
+  targetFlat    String?             // if target is a flat
+  targetRole    Role?               // if target is a role
+  channels      String[]            // PUSH, WHATSAPP, TELEGRAM
+  attachmentUrl String?
+  scheduledAt   DateTime?
+  status        String              @default("SENT") // PENDING, SENT, FAILED
+  createdAt     DateTime            @default(now())
+
+  deliveries    BroadcastDelivery[]
+}
+
+model BroadcastDelivery {
+  id          String    @id @default(uuid())
+  broadcastId String
+  broadcast   Broadcast @relation(fields: [broadcastId], references: [id], onDelete: Cascade)
+  recipientId String
+  recipient   User      @relation(fields: [recipientId], references: [id], onDelete: Cascade)
+  channel     String    // PUSH, WHATSAPP, TELEGRAM
+  status      String    // SENT, DELIVERED, FAILED
+  failedReason String?
+  timestamp   DateTime  @default(now())
+
+  @@unique([broadcastId, recipientId, channel])
+}
+
+model MarketplaceListing {
+  id              String        @id @default(uuid())
+  title           String
+  description     String
+  type            ListingType
+  minPrice        Float
+  minIncrement    Float         @default(1000)
+  deposit         Float?        // for rent
+  durationDays    Int           @default(30)
+  listedById      String
+  listedBy        User          @relation("ListingSeller", fields: [listedById], references: [id])
+  status          ListingStatus @default(PENDING)
+  specs           Json          // BHK, Floor, Furnishing, Facing, Parking, Age
+  approvedById    String?
+  expiredAt       DateTime
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  images          String[]      // Photo URLs (min 2 or 3)
+
+  bids            Bid[]
+}
+
+model Bid {
+  id          String             @id @default(uuid())
+  listingId   String
+  listing     MarketplaceListing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  bidderId    String
+  bidder      User               @relation("Bidder", fields: [bidderId], references: [id], onDelete: Cascade)
+  amount      Float
+  status      BidStatus          @default(PLACED)
+  timestamp   DateTime           @default(now())
+  remarks     String?
+
+  @@unique([listingId, bidderId, amount])
+}
+
+model ParkingRental {
+  id            String   @id @default(uuid())
+  slotDetails   String   // Location, covered/open, dimensions
+  ownerId       String
+  owner         User     @relation("ParkingOwner", fields: [ownerId], references: [id])
+  renterId      String?
+  renter        User?    @relation("ParkingRenter", fields: [renterId], references: [id])
+  flatId        String
+  flat          Flat     @relation(fields: [flatId], references: [id])
+  monthlyRent   Float
+  status        String   // AVAILABLE, RENTED
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+model AdBoard {
+  id          String   @id @default(uuid())
+  title       String
+  description String
+  imageUrl    String?
+  postedById  String
+  postedBy    User     @relation(fields: [postedById], references: [id])
+  pinUntil    DateTime?
+  expiredAt   DateTime
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model MeetingMinutes {
+  id          String   @id @default(uuid())
+  title       String
+  type        String   // EC or GBM
+  meetingDate DateTime
+  pdfUrl      String
+  summary     String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
